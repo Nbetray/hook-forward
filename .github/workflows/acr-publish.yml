@@ -139,8 +139,27 @@ jobs:
           if [[ "$HAS_WEB" == true ]]; then
             docker buildx imagetools inspect "$WEB_IMAGE:latest" --format '{{.Manifest.Digest}}'
           fi
-      - name: Build the Go backend
+      - name: Find already published commit images
         if: ${{ !inputs.check_only }}
+        id: published
+        env:
+          SERVER_IMAGE: ${{ steps.images.outputs.server }}
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+          HAS_WEB: ${{ inputs.web }}
+        shell: bash
+        run: |
+          image_exists() {
+            local digest
+            digest="$(timeout 30s docker buildx imagetools inspect "$1:$GITHUB_SHA" \
+              --format '{{.Manifest.Digest}}' 2>/dev/null)" || return 1
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          }
+          if image_exists "$SERVER_IMAGE"; then echo 'server=true' >> "$GITHUB_OUTPUT"; fi
+          if [[ "$HAS_WEB" == true ]] && image_exists "$WEB_IMAGE"; then
+            echo 'web=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build the Go backend
+        if: ${{ !inputs.check_only && steps.published.outputs.server != 'true' }}
         uses: docker/build-push-action@v6
         with:
           context: backend
@@ -153,9 +172,9 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           tags: ${{ steps.images.outputs.server }}:${{ github.sha }}
           cache-from: type=gha,scope=backend
-          cache-to: type=gha,mode=max,scope=backend
+          cache-to: type=gha,mode=max,ignore-error=true,timeout=2m,scope=backend
       - name: Build the frontend
-        if: inputs.web && !inputs.check_only
+        if: inputs.web && !inputs.check_only && steps.published.outputs.web != 'true'
         uses: docker/build-push-action@v6
         with:
           context: frontend
@@ -169,7 +188,7 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           tags: ${{ steps.images.outputs.web }}:${{ github.sha }}
           cache-from: type=gha,scope=frontend
-          cache-to: type=gha,mode=max,scope=frontend
+          cache-to: type=gha,mode=max,ignore-error=true,timeout=2m,scope=frontend
       - name: Push and verify the image tags
         if: ${{ !inputs.check_only }}
         env:
@@ -189,7 +208,9 @@ jobs:
           images=("$SERVER_IMAGE")
           if [[ "$HAS_WEB" == true ]]; then images+=("$WEB_IMAGE"); fi
           for image in "${images[@]}"; do
-            retry timeout 180s docker push "$image:$GITHUB_SHA"
+            if docker image inspect "$image:$GITHUB_SHA" >/dev/null 2>&1; then
+              retry timeout 180s docker push "$image:$GITHUB_SHA"
+            fi
           done
           for image in "${images[@]}"; do
             digest="$(retry docker buildx imagetools inspect "$image:$GITHUB_SHA" --format '{{.Manifest.Digest}}')"
