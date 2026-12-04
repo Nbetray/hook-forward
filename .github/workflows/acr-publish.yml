@@ -1,0 +1,197 @@
+name: Publish ACR images
+
+on:
+  workflow_call:
+    inputs:
+      web:
+        type: boolean
+        default: false
+      web_build_args:
+        type: string
+        default: ''
+      check_only:
+        type: boolean
+        default: false
+
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main' && github.repository_owner == 'Nbetray'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      REGISTRY: registry.cn-hangzhou.aliyuncs.com/nbetray
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Set image names
+        id: images
+        shell: bash
+        run: |
+          name="${GITHUB_REPOSITORY#*/}"
+          name="${name,,}"
+          [[ "$name" =~ ^[a-z0-9][a-z0-9-]+$ ]]
+          echo "server=$REGISTRY/$name-server" >> "$GITHUB_OUTPUT"
+          echo "web=$REGISTRY/$name-web" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install cos-python-sdk-v5==1.9.46
+      - name: Read the ACR account from COS using OIDC
+        id: registry
+        env:
+          PUBLISHER_ROLE: qcs::cam::uin/100012946151:roleName/nbetray-github-acr-publish
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          import time
+          from urllib.parse import urlencode
+          from urllib.request import Request, urlopen
+
+          from qcloud_cos import CosConfig, CosS3Client
+
+          def fetch(request):
+              with urlopen(request, timeout=20) as response:
+                  return json.load(response)
+
+          def fail(message):
+              sys.exit("::error::" + message)
+
+          audience = "sts.tencentcloudapi.com"
+          try:
+              request_url = os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"]
+              separator = "&" if "?" in request_url else "?"
+              oidc_request = Request(
+                  request_url + separator + urlencode({"audience": audience}),
+                  headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]},
+              )
+              oidc_token = fetch(oidc_request)["value"]
+              sts = fetch(Request(
+                  "https://sts.tencentcloudapi.com",
+                  data=json.dumps({
+                      "ProviderId": "nbetray-github-actions",
+                      "RoleArn": os.environ["PUBLISHER_ROLE"],
+                      "RoleSessionName": "gha-" + os.environ["GITHUB_RUN_ID"],
+                      "DurationSeconds": 900,
+                      "WebIdentityToken": oidc_token,
+                  }).encode(),
+                  headers={
+                      "Authorization": "SKIP",
+                      "Content-Type": "application/json; charset=utf-8",
+                      "X-TC-Action": "AssumeRoleWithWebIdentity",
+                      "X-TC-Version": "2018-08-13",
+                      "X-TC-Region": "ap-beijing",
+                      "X-TC-Timestamp": str(int(time.time())),
+                  },
+              ))["Response"]
+          except Exception as error:
+              fail("Could not exchange GitHub OIDC identity for Tencent STS: " + type(error).__name__)
+          if "Error" in sts:
+              fail("Tencent STS: " + sts["Error"]["Code"])
+          sts = sts["Credentials"]
+
+          try:
+              client = CosS3Client(CosConfig(
+                  Region="ap-beijing",
+                  SecretId=sts["TmpSecretId"],
+                  SecretKey=sts["TmpSecretKey"],
+                  Token=sts["Token"],
+                  Scheme="https",
+              ))
+              response = client.get_object(Bucket="nbetray-1301254238",
+                                           Key="infra/credentials/aliyun-registry.json")
+              account = json.loads(response["Body"].get_raw_stream().read())
+              fields = {field: account[field] for field in ("username", "password")}
+              if any(not isinstance(value, str) or not value.strip() or
+                     any(ord(ch) < 32 or ord(ch) == 127 for ch in value)
+                     for value in fields.values()):
+                  fail("The COS ACR account has invalid fields.")
+          except Exception as error:
+              code = error.get_error_code() if hasattr(error, "get_error_code") else None
+              fail("Could not read the ACR credential object: " + (code or type(error).__name__))
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              for name, value in fields.items():
+                  print("::add-mask::" + value.replace("%", "%25"))
+                  print(f"{name}={value}", file=output)
+          PY
+      - uses: docker/login-action@v3
+        with:
+          registry: registry.cn-hangzhou.aliyuncs.com
+          username: ${{ steps.registry.outputs.username }}
+          password: ${{ steps.registry.outputs.password }}
+      - uses: docker/setup-buildx-action@v3
+      - name: Verify read access to the private registry
+        if: inputs.check_only
+        env:
+          SERVER_IMAGE: ${{ steps.images.outputs.server }}
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+          HAS_WEB: ${{ inputs.web }}
+        shell: bash
+        run: |
+          docker buildx imagetools inspect "$SERVER_IMAGE:latest" --format '{{.Manifest.Digest}}'
+          if [[ "$HAS_WEB" == true ]]; then
+            docker buildx imagetools inspect "$WEB_IMAGE:latest" --format '{{.Manifest.Digest}}'
+          fi
+      - name: Build and push the Go backend
+        if: ${{ !inputs.check_only }}
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          tags: ${{ steps.images.outputs.server }}:${{ github.sha }}
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build and push the frontend
+        if: inputs.web && !inputs.check_only
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          sbom: false
+          build-args: ${{ inputs.web_build_args }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          tags: ${{ steps.images.outputs.web }}:${{ github.sha }}
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+      - name: Publish latest tags and verify them
+        if: ${{ !inputs.check_only }}
+        env:
+          SERVER_IMAGE: ${{ steps.images.outputs.server }}
+          WEB_IMAGE: ${{ steps.images.outputs.web }}
+          HAS_WEB: ${{ inputs.web }}
+        shell: bash
+        run: |
+          retry() {
+            local attempt
+            for attempt in 1 2 3; do
+              if "$@"; then return 0; fi
+              if (( attempt < 3 )); then sleep "$((attempt * 5))"; fi
+            done
+            return 1
+          }
+          images=("$SERVER_IMAGE")
+          if [[ "$HAS_WEB" == true ]]; then images+=("$WEB_IMAGE"); fi
+          for image in "${images[@]}"; do
+            digest="$(retry docker buildx imagetools inspect "$image:$GITHUB_SHA" --format '{{.Manifest.Digest}}')"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            retry docker buildx imagetools create --prefer-index=false --tag "$image:latest" "$image@$digest"
+            [[ "$(retry docker buildx imagetools inspect "$image:latest" --format '{{.Manifest.Digest}}')" == "$digest" ]]
+            printf '%s:latest and %s share %s.\n' "$image" "$GITHUB_SHA" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
