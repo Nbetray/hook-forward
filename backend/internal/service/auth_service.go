@@ -14,12 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Nbetray/HookForward/backend/internal/auth"
-	"github.com/Nbetray/HookForward/backend/internal/config"
-	"github.com/Nbetray/HookForward/backend/internal/domain"
-	"github.com/Nbetray/HookForward/backend/internal/mailer"
-	"github.com/Nbetray/HookForward/backend/internal/repository"
-	"github.com/Nbetray/HookForward/backend/internal/verification"
+	"github.com/Nbetray/hook-forward/backend/internal/auth"
+	"github.com/Nbetray/hook-forward/backend/internal/config"
+	"github.com/Nbetray/hook-forward/backend/internal/domain"
+	"github.com/Nbetray/hook-forward/backend/internal/mailer"
+	"github.com/Nbetray/hook-forward/backend/internal/repository"
+	"github.com/Nbetray/hook-forward/backend/internal/verification"
 )
 
 var (

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Nbetray/HookForward/backend/internal/auth"
+	"github.com/Nbetray/hook-forward/backend/internal/auth"
 )
 
 type contextKey string

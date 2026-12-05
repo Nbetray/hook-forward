@@ -10,16 +10,16 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Nbetray/HookForward/backend/internal/auth"
-	"github.com/Nbetray/HookForward/backend/internal/bootstrap"
-	"github.com/Nbetray/HookForward/backend/internal/config"
-	httpserver "github.com/Nbetray/HookForward/backend/internal/http"
-	"github.com/Nbetray/HookForward/backend/internal/mailer"
-	"github.com/Nbetray/HookForward/backend/internal/repository"
-	"github.com/Nbetray/HookForward/backend/internal/service"
-	"github.com/Nbetray/HookForward/backend/internal/verification"
-	"github.com/Nbetray/HookForward/backend/internal/ws"
-	"github.com/Nbetray/HookForward/backend/migrations"
+	"github.com/Nbetray/hook-forward/backend/internal/auth"
+	"github.com/Nbetray/hook-forward/backend/internal/bootstrap"
+	"github.com/Nbetray/hook-forward/backend/internal/config"
+	httpserver "github.com/Nbetray/hook-forward/backend/internal/http"
+	"github.com/Nbetray/hook-forward/backend/internal/mailer"
+	"github.com/Nbetray/hook-forward/backend/internal/repository"
+	"github.com/Nbetray/hook-forward/backend/internal/service"
+	"github.com/Nbetray/hook-forward/backend/internal/verification"
+	"github.com/Nbetray/hook-forward/backend/internal/ws"
+	"github.com/Nbetray/hook-forward/backend/migrations"
 )
 
 func main() {

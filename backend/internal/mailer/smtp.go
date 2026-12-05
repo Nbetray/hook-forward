@@ -10,7 +10,7 @@ import (
 	"net/smtp"
 	"strings"
 
-	"github.com/Nbetray/HookForward/backend/internal/config"
+	"github.com/Nbetray/hook-forward/backend/internal/config"
 )
 
 type EmailSender interface {

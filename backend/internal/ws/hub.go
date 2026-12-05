@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Nbetray/HookForward/backend/internal/domain"
+	"github.com/Nbetray/hook-forward/backend/internal/domain"
 
 	"github.com/gorilla/websocket"
 )

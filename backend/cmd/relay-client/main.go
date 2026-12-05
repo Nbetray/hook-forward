@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Nbetray/HookForward/backend/pkg/realtimeclient"
+	"github.com/Nbetray/hook-forward/backend/pkg/realtimeclient"
 )
 
 func main() {

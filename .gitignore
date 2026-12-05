@@ -31,3 +31,6 @@ deploy/*.log
 
 # Misc
 *.log
+
+# Built binaries
+backend/relay-client

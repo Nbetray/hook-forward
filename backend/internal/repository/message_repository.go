@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/Nbetray/HookForward/backend/internal/domain"
+	"github.com/Nbetray/hook-forward/backend/internal/domain"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"

@@ -1,4 +1,4 @@
-module github.com/Nbetray/HookForward/backend
+module github.com/Nbetray/hook-forward/backend
 
 go 1.26.0
 

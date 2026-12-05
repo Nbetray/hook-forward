@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Nbetray/HookForward/backend/internal/domain"
-	"github.com/Nbetray/HookForward/backend/internal/repository"
+	"github.com/Nbetray/hook-forward/backend/internal/domain"
+	"github.com/Nbetray/hook-forward/backend/internal/repository"
 )
 
 var (
