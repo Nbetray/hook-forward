@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   publish:
-    uses: Nbetray/infra/.github/workflows/acr-publish.yml@main
+    uses: ./.github/workflows/acr-publish.yml
     with:
       check_only: ${{ inputs.check_only == true }}
       web: true
