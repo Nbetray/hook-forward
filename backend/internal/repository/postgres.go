@@ -2,8 +2,8 @@ package repository
 
 import (
 	"context"
+	"io/fs"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -15,7 +15,11 @@ func OpenPostgres(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 }
 
 func RunMigrations(ctx context.Context, db *pgxpool.Pool, migrationsDir string) error {
-	entries, err := os.ReadDir(migrationsDir)
+	return RunMigrationsFS(ctx, db, os.DirFS(migrationsDir))
+}
+
+func RunMigrationsFS(ctx context.Context, db *pgxpool.Pool, fsys fs.FS) error {
+	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		return err
 	}
@@ -31,7 +35,7 @@ func RunMigrations(ctx context.Context, db *pgxpool.Pool, migrationsDir string) 
 	sort.Strings(names)
 
 	for _, name := range names {
-		sqlBytes, readErr := os.ReadFile(filepath.Join(migrationsDir, name))
+		sqlBytes, readErr := fs.ReadFile(fsys, name)
 		if readErr != nil {
 			return readErr
 		}

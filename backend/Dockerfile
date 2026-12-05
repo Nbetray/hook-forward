@@ -1,17 +1,13 @@
-FROM golang:1.25-alpine AS builder
-
+FROM golang:1.27.2-alpine AS build
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=$GOPROXY CGO_ENABLED=0
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -o /app/server ./cmd/server
+RUN go test ./... && go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
-FROM alpine:3.20
-
-RUN apk add --no-cache ca-certificates tzdata
-WORKDIR /app
-COPY --from=builder /app/server .
-COPY migrations ./migrations
-
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/server /server
 EXPOSE 8080
-ENTRYPOINT ["./server"]
+ENTRYPOINT ["/server"]

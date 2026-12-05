@@ -1,14 +1,14 @@
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 
 WORKDIR /src
-COPY package.json package-lock.json* ./
-RUN npm install
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 COPY . .
 ARG VITE_API_BASE_URL=""
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm run build
 
-FROM nginx:alpine
+FROM nginx:1.31-alpine
 
 COPY --from=builder /src/dist /usr/share/nginx/html
 RUN rm -f /etc/nginx/conf.d/*

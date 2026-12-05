@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -26,6 +26,7 @@ type ServerDependencies struct {
 	Tokens      *auth.TokenIssuer
 	Realtime    *ws.Hub
 	MessageRepo *repository.MessageRepository
+	Ready       func(context.Context) error
 }
 
 func NewServer(cfg config.Config, deps ServerDependencies) *http.Server {
@@ -35,6 +36,21 @@ func NewServer(cfg config.Config, deps ServerDependencies) *http.Server {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{
+			"status": "ok",
+			"env":    cfg.Env,
+		})
+	})
+
+	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
+		if deps.Ready != nil {
+			if err := deps.Ready(r.Context()); err != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+					"status": "unavailable",
+				})
+				return
+			}
+		}
 		writeJSON(w, http.StatusOK, map[string]string{
 			"status": "ok",
 			"env":    cfg.Env,
@@ -156,7 +172,7 @@ func NewServer(cfg config.Config, deps ServerDependencies) *http.Server {
 			case errors.Is(err, service.ErrUserDisabled):
 				redirectToFrontend("/login", map[string]string{"oauth_error": "user_disabled"})
 			default:
-				log.Printf("github oauth error: %v", err)
+				slog.Error("github oauth error", "error", err)
 				redirectToFrontend("/login", map[string]string{"oauth_error": "github_login_failed"})
 			}
 			return
@@ -324,7 +340,7 @@ func NewServer(cfg config.Config, deps ServerDependencies) *http.Server {
 		}
 		stats, err := deps.MessageRepo.DashboardStats(r.Context(), claims.UserID, 7)
 		if err != nil {
-			log.Printf("dashboard stats error: %v", err)
+			slog.Error("dashboard stats error", "error", err)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to load stats"})
 			return
 		}
@@ -704,7 +720,7 @@ func NewServer(cfg config.Config, deps ServerDependencies) *http.Server {
 			case errors.Is(ingestErr, repository.ErrClientNotFound):
 				writeJSON(w, http.StatusNotFound, map[string]string{"error": "webhook target not found"})
 			default:
-				log.Printf("[webhook] ingestion failed for token=%s: %v", token, ingestErr)
+				slog.Error("webhook ingestion failed", "token", token, "error", ingestErr)
 				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to store webhook"})
 			}
 			return
